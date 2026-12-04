@@ -1,0 +1,28 @@
+TAREAS - Guia rapida
+====================
+
+OPCION A (recomendada): Apps Script sirve la app
+1. script.google.com > Nuevo proyecto > nombre "Tareas".
+2. Codigo.gs: pega su contenido en "Código.gs" (borra lo que haya).
+3. "+" > HTML > nombre exacto "index" > pega TODO index.html (borra la plantilla).
+4. Guarda (Ctrl+S). Abre Código.gs, elige la funcion "setup" y pulsa Ejecutar.
+   Autoriza: Revisar permisos > tu cuenta > Configuracion avanzada > Ir a Tareas > Permitir.
+5. Implementar > Nueva implementacion > Aplicacion web.
+   Ejecutar como: Yo. Quien tiene acceso: Solo yo. Copia la URL /exec.
+6. Abre la URL en el movil > "Añadir a pantalla de inicio".
+Opcional: ejecuta "activarBackupDiario" para una copia diaria en Drive.
+
+IMPORTANTE: cada vez que cambies el codigo:
+Implementar > Gestionar implementaciones > lapiz > Version: Nueva version > Implementar.
+(Si no, la URL /exec sigue mostrando la version anterior; la URL /dev de
+"Probar implementaciones" siempre usa el ultimo codigo guardado.)
+
+Comprobar backend: abre tu URL /exec?api=1 -> debe mostrar {"ok":true,...}
+Pagina en blanco con varias cuentas de Google: prueba en ventana de incognito
+solo con la cuenta propietaria.
+
+OPCION B (PWA instalable que abre sin conexion)
+1. Sube index.html, sw.js, manifest.webmanifest, icon.svg, icon-192.png e
+   icon-512.png a un hosting estatico (GitHub Pages, Netlify...).
+2. En Codigo.gs pon una clave larga en TOKEN; implementa con acceso "Cualquier usuario".
+3. En la app: Ajustes > pega la URL /exec y el token > Guardar y conectar.
