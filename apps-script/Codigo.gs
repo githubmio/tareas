@@ -2,18 +2,20 @@
  * TAREAS · Backend en Google Apps Script
  * ------------------------------------------------------------
  * Guarda grupos, tareas pendientes, orden e historial en un archivo
- * JSON dentro de la carpeta "TareasApp" de tu Google Drive.
+ * JSON dentro de la carpeta "Datos app Tareas" de tu Google Drive.
+ * Hace sola una copia de seguridad al día en esa misma carpeta.
  *
  * Opción A (recomendada): este mismo script sirve la app (archivo HTML "index").
  * Opción B: la app vive en otro hosting (GitHub Pages…) y llama a este script
  *           por POST. En ese caso rellena TOKEN y ponlo también en Ajustes de la app.
  */
 
-const TOKEN = '';                 // Solo opción B. Ej.: 'una-clave-larga-que-solo-tu-sepas'
-const FOLDER_NAME = 'TareasApp';
+const TOKEN = 'claveadmin';       // Debe ser igual al token de Ajustes de la app. Cámbialo por uno largo.
+const FOLDER_NAME = 'Datos app Tareas';
+const OLD_FOLDER_NAMES = ['TareasApp']; // de aquí se mueven los datos la primera vez
 const FILE_NAME = 'tareas-datos.json';
 const TOMBSTONE_DAYS = 30;        // días que se recuerdan los borrados para sincronizar dispositivos
-const MAX_BACKUPS = 30;           // copias de seguridad que se conservan en la carpeta
+const MAX_BACKUPS = 60;           // copias de seguridad que se conservan en la carpeta
 
 /* ---------- Entrada web ---------- */
 
@@ -65,15 +67,30 @@ function sync(clientData) {
       savedAt: Date.now()
     };
     file.setContent(JSON.stringify(merged));
+    backupDiario_(merged);
     return merged;
   } finally {
     lock.releaseLock();
   }
 }
 
-/** Crea una copia con fecha en la carpeta TareasApp. */
+/** Crea una copia con fecha en la carpeta de datos (botón «Copia en Drive» y copia nocturna). */
 function backup() {
-  const data = sync(null);
+  return guardarCopia_(sync(null));
+}
+
+/** Una copia al día como máximo: la primera vez que se guardan cambios cada día. */
+function backupDiario_(data) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    if (props.getProperty('LAST_BACKUP_DAY') === hoy) return;
+    guardarCopia_(data);
+    props.setProperty('LAST_BACKUP_DAY', hoy);
+  } catch (e) { /* una copia fallida nunca debe impedir guardar */ }
+}
+
+function guardarCopia_(data) {
   const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HH-mm');
   const name = 'backup-' + stamp + '.json';
   const folder = folder_();
@@ -87,7 +104,9 @@ function backup() {
 /** Ejecútala una vez desde el editor para dar permisos y crear la carpeta y el archivo. */
 function setup() {
   const f = dataFile_();
-  Logger.log('Listo. Tus datos se guardan en: ' + f.getUrl());
+  activarBackupDiario();
+  const n = read_(f).tasks.filter(function (t) { return !t.del; }).length;
+  Logger.log('Listo. %s tareas en la carpeta "%s": %s', n, FOLDER_NAME, f.getUrl());
 }
 
 /** Opcional: crea una copia de seguridad automática cada noche (03:00). */
@@ -121,25 +140,55 @@ function read_(file) {
   return { groups: d.groups || [], tasks: d.tasks || [], savedAt: d.savedAt || 0 };
 }
 
+/** Busca una carpeta por nombre sin distinguir mayúsculas. */
+function findFolder_(name) {
+  const it = DriveApp.searchFolders("title contains '" + name.replace(/'/g, "\\'") + "' and trashed = false");
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getName().trim().toLowerCase() === name.toLowerCase()) return f;
+  }
+  return null;
+}
+
 function folder_() {
   const props = PropertiesService.getScriptProperties();
+  let stored = null;
   const id = props.getProperty('FOLDER_ID');
   if (id) {
-    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {}
+    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) stored = f; } catch (e) {}
   }
-  const it = DriveApp.getFoldersByName(FOLDER_NAME);
-  const folder = it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER_NAME);
-  props.setProperty('FOLDER_ID', folder.getId());
-  return folder;
+  if (stored && stored.getName().trim().toLowerCase() === FOLDER_NAME.toLowerCase()) return stored;
+
+  // La carpeta correcta, si ya existe; si no, se crea.
+  let target = findFolder_(FOLDER_NAME);
+  if (!target) target = DriveApp.createFolder(FOLDER_NAME);
+
+  // Se traen el archivo de datos y las copias de la carpeta antigua.
+  const old = stored || OLD_FOLDER_NAMES.map(findFolder_).filter(Boolean)[0];
+  if (old && old.getId() !== target.getId()) {
+    const files = old.getFiles();
+    while (files.hasNext()) {
+      const f = files.next(), n = f.getName();
+      if (n === FILE_NAME || n.indexOf('backup-') === 0) f.moveTo(target);
+    }
+  }
+  props.setProperty('FOLDER_ID', target.getId());
+  return target;
 }
 
 function dataFile_() {
   const props = PropertiesService.getScriptProperties();
+  const folder = folder_();
   const id = props.getProperty('FILE_ID');
   if (id) {
-    try { const f = DriveApp.getFileById(id); if (!f.isTrashed()) return f; } catch (e) {}
+    try {
+      const f = DriveApp.getFileById(id);
+      if (!f.isTrashed()) {
+        if (!f.getParents().hasNext() || f.getParents().next().getId() !== folder.getId()) f.moveTo(folder);
+        return f;
+      }
+    } catch (e) {}
   }
-  const folder = folder_();
   const it = folder.getFilesByName(FILE_NAME);
   const file = it.hasNext()
     ? it.next()

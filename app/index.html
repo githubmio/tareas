@@ -257,7 +257,17 @@ const store = {
 let S = store.get('tareas.data', null);
 let meta = store.get('tareas.meta', null);
 let UI = Object.assign({ view: 'pend', collapsed: {}, group: null, reorder: false, hf: { g: 'all', r: '7', d: '', q: '' } }, store.get('tareas.ui', {}));
-let cfg = store.get('tareas.cfg', { url: '', token: '' });
+let cfg = store.get('tareas.cfg', null);
+// Otra app de este mismo dominio guardaba la conexión como { api, key }: se aprovecha.
+if (!cfg || typeof cfg !== 'object') cfg = {};
+if (!cfg.url && cfg.api) cfg = { url: cfg.api, token: cfg.token || cfg.key || '' };
+cfg = { url: String(cfg.url || '').trim(), token: String(cfg.token || '').trim() };
+store.set('tareas.cfg', cfg);
+
+/* Versión: GitHub rellena estos dos valores en cada publicación */
+const APP_VERSION = '__VERSION__', APP_BUILD = '__BUILD_TIME__';
+const HAS_VERSION = !APP_VERSION.startsWith('__');
+if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.pathname);
 
 if (!S || !Array.isArray(S.groups) || !Array.isArray(S.tasks)) {
   // Primera vez en este dispositivo: grupos de ejemplo (si Drive ya tiene datos, se usarán esos)
@@ -624,7 +634,7 @@ function ago(ts) {
 function renderSettings() {
   const gs = activeGroups();
   const syncBlock = IS_GAS
-    ? `<p>Tus datos se guardan en la carpeta <b>TareasApp</b> de tu Google Drive.</p>`
+    ? `<p>Tus datos se guardan en la carpeta <b>Datos app Tareas</b> de tu Google Drive.</p>`
     : `<p class="small muted">Pega la URL de la aplicación web de Apps Script (termina en <b>/exec</b>) y el token si lo configuraste.</p>
        <label class="field"><span>URL de Apps Script</span><input id="cUrl" class="inp" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.url)}"></label>
        <label class="field"><span>Token (opcional)</span><input id="cToken" class="inp" type="text" autocomplete="off" value="${esc(cfg.token)}"></label>
@@ -642,10 +652,16 @@ function renderSettings() {
     </section>
     <section class="card">
       <h2>Google Drive</h2>
+      <p class="small muted">Datos y copias de seguridad diarias en la carpeta <b>Datos app Tareas</b>.</p>
       ${syncBlock}
       <p class="small muted">Última sincronización: ${esc(ago(meta.lastSync))}${meta.seq - meta.synced > 0 ? `. Cambios en cola: ${meta.seq - meta.synced}` : ''}.</p>
       ${lastError ? `<p class="small" style="color:var(--danger)">Último error: ${esc(lastError)}</p>` : ''}
       ${hasBackend() ? '<button class="btn block" data-act="sync">Sincronizar ahora</button>' : ''}
+    </section>
+    <section class="card">
+      <h2>Versión</h2>
+      <p>${HAS_VERSION && !IS_GAS ? `<b>v${esc(APP_VERSION)}</b> · publicada el ${esc(APP_BUILD)}` : 'Versión servida por Apps Script'}</p>
+      ${HAS_VERSION && !IS_GAS ? '<button class="btn block" data-act="checkupd">Buscar actualización</button><p class="small muted">La app se actualiza sola a la última versión.</p>' : ''}
     </section>
     <section class="card">
       <h2>Copia de seguridad</h2>
@@ -863,6 +879,7 @@ document.addEventListener('click', e => {
     case 'exjson': exportJSON(); break;
     case 'excsv': exportCSV(); break;
     case 'exdrive': backupDrive(); break;
+    case 'checkupd': checkUpdate(true); break;
     case 'import': $('#importFile').click(); break;
     case 'savecfg': {
       const url = $('#cUrl').value.trim(), token = $('#cToken').value.trim();
@@ -947,6 +964,32 @@ if (!IS_GAS && location.protocol === 'https:') {
   const add = (rel, href, type) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (type) l.type = type; document.head.appendChild(l); };
   add('manifest', 'manifest.webmanifest'); add('icon', 'icon.svg', 'image/svg+xml'); add('apple-touch-icon', 'icon-192.png');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+/* Actualización automática a la última versión publicada */
+async function checkUpdate(manual) {
+  if (!HAS_VERSION || IS_GAS) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const v = await r.json();
+    if (!v.version || v.version === APP_VERSION) { if (manual) toast('Tienes la última versión (v' + APP_VERSION + ')'); return; }
+    if (!manual) {
+      if (sessionStorage.getItem('tareas.upd') === v.version) return;   // evita bucles si aún llega la página antigua
+      if (!sheet.hidden || inp.value.trim()) return;                       // no interrumpir: se reintenta luego
+    }
+    sessionStorage.setItem('tareas.upd', v.version);
+    if (meta.seq !== meta.synced && hasBackend()) { try { await syncNow(); } catch (e) {} }
+    toast('Nueva versión v' + v.version + ' · actualizando…');
+    setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(v.version)), 900);
+  } catch (e) { if (manual) toast('No se pudo comprobar la versión'); }
+}
+if (HAS_VERSION && !IS_GAS) {
+  const prev = localStorage.getItem('tareas.appver');
+  if (prev && prev !== APP_VERSION) setTimeout(() => toast('Actualizada a v' + APP_VERSION + ' (' + APP_BUILD + ')'), 700);
+  localStorage.setItem('tareas.appver', APP_VERSION);
+  setTimeout(checkUpdate, 2000);
+  setInterval(checkUpdate, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 }
 
 /* Arranque */
