@@ -10,7 +10,7 @@
  *           por POST. En ese caso rellena TOKEN y ponlo también en Ajustes de la app.
  */
 
-const TOKEN = 'claveadmin';       // Debe ser igual al token de Ajustes de la app. Cámbialo por uno largo.
+const TOKEN = 'paquito';       // Debe ser igual al token de Ajustes de la app. Cámbialo por uno largo.
 const FOLDER_NAME = 'Datos app Tareas';
 const OLD_FOLDER_NAMES = ['TareasApp']; // de aquí se mueven los datos la primera vez
 const FILE_NAME = 'tareas-datos.json';
