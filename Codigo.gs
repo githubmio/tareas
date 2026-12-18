@@ -9,7 +9,7 @@
  *           por POST. En ese caso rellena TOKEN y ponlo también en Ajustes de la app.
  */
 
-const TOKEN = '';                 // Solo opción B. Ej.: 'una-clave-larga-que-solo-tu-sepas'
+const TOKEN = 'claveadmin';                 // Solo opción B. Ej.: 'una-clave-larga-que-solo-tu-sepas'
 const FOLDER_NAME = 'TareasApp';
 const FILE_NAME = 'tareas-datos.json';
 const TOMBSTONE_DAYS = 30;        // días que se recuerdan los borrados para sincronizar dispositivos
