@@ -151,6 +151,9 @@ textarea.inp{resize:vertical;line-height:1.35}
 .ht{word-break:break-word}
 .hm{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:2px}
 .tag{display:inline-flex;align-items:center;gap:5px;font-weight:650}
+.hhead{display:flex;align-items:center;gap:8px;margin:4px 4px 0}
+.hhead p{flex:1;margin:0}
+.hclear{min-height:40px;font-size:15px;padding:0 12px}
 
 /* Navegación inferior */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);
@@ -557,6 +560,24 @@ function renderHist() {
   renderHistList();
 }
 
+let histShown = [];
+
+/** Borra del historial todas las tareas que se ven con los filtros actuales. */
+async function clearHistShown() {
+  const ids = histShown.filter(id => { const t = findTask(id); return t && !t.del && t.doneAt; });
+  if (!ids.length) return;
+  const n = ids.length;
+  const ok = await ask(`¿Borrar del historial ${n === 1 ? 'la tarea que se muestra' : 'las ' + n + ' tareas que se muestran'}? Solo se borran las que ves con estos filtros.`,
+    'Borrar ' + n, true);
+  if (!ok) return;
+  ids.forEach(id => { const t = findTask(id); t.del = true; t.u = stamp(); });
+  commit();
+  toast(n + (n === 1 ? ' tarea borrada' : ' tareas borradas'), 'Deshacer', () => {
+    ids.forEach(id => { const t = findTask(id); if (t) { t.del = false; t.u = stamp(); } });
+    commit();
+  });
+}
+
 function renderHistList() {
   const f = UI.hf, now = new Date();
   const day0 = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).getTime();
@@ -572,7 +593,9 @@ function renderHistList() {
   const items = S.tasks.filter(t => !t.del && t.doneAt && t.doneAt >= from && t.doneAt < to
     && (f.g === 'all' || (f.g === NONE.id ? !ids.has(t.groupId) : t.groupId === f.g))
     && (!q || norm(t.title).includes(q))).sort((a, b) => b.doneAt - a.doneAt);
-  let html = `<p class="muted small" style="margin:4px 4px 0">${items.length} ${items.length === 1 ? 'tarea ejecutada' : 'tareas ejecutadas'}</p>`;
+  histShown = items.map(t => t.id);
+  let html = `<div class="hhead"><p class="muted small">${items.length} ${items.length === 1 ? 'tarea ejecutada' : 'tareas ejecutadas'}</p>
+    ${items.length > 1 ? `<button class="btn danger hclear" data-act="hclear">Borrar ${items.length}</button>` : ''}</div>`;
   let last = '';
   items.forEach(t => {
     const k = fmtDay(t.doneAt);
@@ -836,6 +859,7 @@ document.addEventListener('click', e => {
     case 'sync': clearTimeout(retryTimer); syncNow(); break;
     case 'restore': restoreTask(id); break;
     case 'hdel': deleteTask(id); break;
+    case 'hclear': clearHistShown(); break;
     case 'exjson': exportJSON(); break;
     case 'excsv': exportCSV(); break;
     case 'exdrive': backupDrive(); break;
