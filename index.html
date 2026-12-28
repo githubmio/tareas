@@ -155,12 +155,29 @@ textarea.inp{resize:vertical;line-height:1.35}
 .hhead p{flex:1;margin:0}
 .hclear{min-height:40px;font-size:15px;padding:0 12px}
 
+/* Recordatorios y cumpleaños */
+.addrow{display:flex;gap:8px;margin-bottom:12px}
+.addrow .btn{flex:1;font-size:17px;min-height:54px}
+.rmeta{display:block;font-size:13.5px;color:var(--muted);margin-top:2px}
+.rmeta.late{color:var(--danger);font-weight:650}
+.rmeta.today{color:var(--ok);font-weight:650}
+.bdate{flex:none;width:52px;margin:0 4px 0 8px;text-align:center;line-height:1.1}
+.bdate b{display:block;font-size:21px}
+.bdate span{font-size:12.5px;color:var(--muted);text-transform:uppercase}
+.btoday .bdate b,.btoday .bdate span{color:var(--c)}
+.calink{display:inline-block;margin-top:14px;color:var(--accent);font-weight:650;font-size:15px}
+.frow2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.posrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.posrow .muted{flex:1;min-width:110px;font-size:14px}
+
 /* Navegación inferior */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom)}
 .navin{display:flex}
-.nav button{position:relative;flex:1;height:66px;border:0;background:none;display:flex;flex-direction:column;
+.nav button{position:relative;flex:1;min-width:0;height:66px;border:0;background:none;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:650;color:var(--muted)}
+.nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+@media (max-width:430px){.nav button span{font-size:11px;letter-spacing:-.01em}}
 .nav button.on{color:var(--accent)}
 .nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .badge{position:absolute;top:7px;left:calc(50% + 8px);min-width:20px;height:20px;padding:0 6px;border-radius:10px;
@@ -211,7 +228,15 @@ textarea.inp{resize:vertical;line-height:1.35}
   <div class="wrap navin">
     <button data-act="nav" data-view="pend">
       <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg>
-      <span>Pendientes</span><b class="badge" id="navCount"></b>
+      <span>Tareas</span><b class="badge" id="navCount"></b>
+    </button>
+    <button data-act="nav" data-view="rem">
+      <svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+      <span>Recordar</span><b class="badge" id="remCount"></b>
+    </button>
+    <button data-act="nav" data-view="bday">
+      <svg viewBox="0 0 24 24"><rect x="4" y="12" width="16" height="8" rx="2"/><path d="M4 16c2 1.3 4 1.3 6 0s4-1.3 6 0 3 1 4 0"/><path d="M12 12V8.5"/><path d="M12 4.5c1 1 1 2.2 0 3-1-.8-1-2 0-3z"/></svg>
+      <span>Cumples</span><b class="badge" id="bdayCount"></b>
     </button>
     <button data-act="nav" data-view="hist">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>
@@ -286,17 +311,18 @@ const saveUI = () => store.set('tareas.ui', UI);
 /* ================= Consultas ================= */
 const activeGroups = () => S.groups.filter(g => !g.del).sort((a, b) => (a.pos - b.pos) || String(a.name).localeCompare(b.name));
 const groupById = id => S.groups.find(g => g.id === id && !g.del);
+const isT = t => !t.kind;           // tarea normal (los recordatorios y cumpleaños llevan kind)
 const byPos = (a, b) => (a.pos - b.pos) || (a.createdAt - b.createdAt);
 const effGid = t => groupById(t.groupId) ? t.groupId : NONE.id;
 function listFor(gid) {
   if (gid === NONE.id) {
     const ids = new Set(activeGroups().map(g => g.id));
-    return S.tasks.filter(t => !t.del && !t.doneAt && !ids.has(t.groupId)).sort(byPos);
+    return S.tasks.filter(t => isT(t) && !t.del && !t.doneAt && !ids.has(t.groupId)).sort(byPos);
   }
-  return S.tasks.filter(t => !t.del && !t.doneAt && t.groupId === gid).sort(byPos);
+  return S.tasks.filter(t => isT(t) && !t.del && !t.doneAt && t.groupId === gid).sort(byPos);
 }
-const pendingCount = () => S.tasks.filter(t => !t.del && !t.doneAt).length;
-const doneCount = () => S.tasks.filter(t => !t.del && t.doneAt).length;
+const pendingCount = () => S.tasks.filter(t => isT(t) && !t.del && !t.doneAt).length;
+const doneCount = () => S.tasks.filter(t => isT(t) && !t.del && t.doneAt).length;
 const findTask = id => S.tasks.find(t => t.id === id);
 function currentGroupId() {
   const gs = activeGroups();
@@ -349,7 +375,7 @@ function restoreTask(id, quiet) {
 function deleteTask(id) {
   const t = findTask(id); if (!t) return;
   t.del = true; t.u = stamp(); commit();
-  toast('Tarea eliminada', 'Deshacer', () => { const x = findTask(id); if (x) { x.del = false; x.u = stamp(); commit(); } });
+  toast(t.kind === 'rem' ? 'Recordatorio eliminado' : t.kind === 'bday' ? 'Cumpleaños eliminado' : 'Tarea eliminada', 'Deshacer', () => { const x = findTask(id); if (x) { x.del = false; x.u = stamp(); commit(); } });
 }
 
 function normalize(list) { list.forEach((x, i) => { if (x.pos !== i) { x.pos = i; x.u = stamp(); } }); }
@@ -361,6 +387,15 @@ function moveTask(id, dir) {
   if (j < 0 || j >= list.length) return;
   const o = list[j]; const p = t.pos; t.pos = o.pos; o.pos = p; t.u = stamp(); o.u = stamp();
   commit();
+}
+
+function moveTaskTo(id, idx) {
+  const t = findTask(id); if (!t) return;
+  const list = listFor(effGid(t));
+  const i = list.indexOf(t); idx = Math.max(0, Math.min(list.length - 1, idx));
+  if (i < 0 || i === idx) return;
+  list.splice(i, 1); list.splice(idx, 0, t);
+  normalize(list); commit();
 }
 
 function applyOrder(ids) {
@@ -468,19 +503,23 @@ function render(force) {
   deferred = false;
   if (UI.view === 'hist') renderHist();
   else if (UI.view === 'set') renderSettings();
+  else if (UI.view === 'rem') renderRem();
+  else if (UI.view === 'bday') renderBday();
   else renderPending();
 }
 
 function renderChrome() {
   const v = UI.view;
   document.body.classList.toggle('reorder', !!UI.reorder && v === 'pend');
-  $('#title').textContent = v === 'hist' ? 'Historial' : v === 'set' ? 'Ajustes' : 'Pendientes';
+  $('#title').textContent = { hist: 'Historial', set: 'Ajustes', rem: 'Recordatorios', bday: 'Cumpleaños' }[v] || 'Pendientes';
   $('#addbox').hidden = v !== 'pend';
   const ob = $('#orgBtn'); ob.hidden = v !== 'pend';
   ob.classList.toggle('on', !!UI.reorder); ob.setAttribute('aria-pressed', String(!!UI.reorder));
   ob.textContent = UI.reorder ? 'Listo' : 'Ordenar';
   document.querySelectorAll('.nav [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   const n = pendingCount(); $('#navCount').textContent = n ? (n > 99 ? '99+' : n) : '';
+  const nr = remDue(); $('#remCount').textContent = nr ? (nr > 99 ? '99+' : nr) : '';
+  const nb = bdayToday(); $('#bdayCount').textContent = nb || '';
   if (v === 'pend') {
     const gs = activeGroups(), cur = currentGroupId();
     $('#chips').innerHTML = gs.map(g => chipHTML(g, g.id === cur, `data-act="chip" data-gid="${g.id}" role="radio" aria-checked="${g.id === cur}"`)).join('');
@@ -500,7 +539,7 @@ function renderPending() {
   const orph = listFor(NONE.id);
   if (orph.length) gs.push({ g: NONE, list: orph });
   let html = '';
-  if (UI.reorder) html += '<div class="hint"><span>Usa ↑ ↓ o arrastra ⠿ para ordenar. ✎ edita el grupo.</span></div>';
+  if (UI.reorder) html += '<div class="hint"><span>Usa ↑ ↓ o arrastra ⠿ para cambiar el orden de cada tarea dentro de su grupo. ✎ edita el grupo.</span></div>';
   else if (!pendingCount() && gs.length) html += '<div class="hint"><span>No tienes nada pendiente. Escribe arriba para añadir una tarea.</span></div>';
   if (!gs.length) html += '<div class="empty">No hay grupos. Crea uno en Ajustes o con «Ordenar».</div>';
   const realCount = activeGroups().length;
@@ -600,7 +639,7 @@ function renderHistList() {
     from = new Date(y, m - 1, d).getTime(); to = new Date(y, m - 1, d + 1).getTime();
   }
   const q = norm(f.q), ids = new Set(activeGroups().map(g => g.id));
-  const items = S.tasks.filter(t => !t.del && t.doneAt && t.doneAt >= from && t.doneAt < to
+  const items = S.tasks.filter(t => isT(t) && !t.del && t.doneAt && t.doneAt >= from && t.doneAt < to
     && (f.g === 'all' || (f.g === NONE.id ? !ids.has(t.groupId) : t.groupId === f.g))
     && (!q || norm(t.title).includes(q))).sort((a, b) => b.doneAt - a.doneAt);
   histShown = items.map(t => t.id);
@@ -718,6 +757,12 @@ function openTaskSheet(id) {
     <textarea id="stTitle" class="inp" rows="3" maxlength="500">${esc(t.title)}</textarea>
     <p class="lbl">Grupo</p>
     <div class="chips wrapc">${activeGroups().map(g => chipHTML(g, g.id === gid, `data-eg="${g.id}"`)).join('')}</div>
+    <p class="lbl">Orden dentro del grupo</p>
+    <div class="posrow"><span class="muted" id="stPos"></span>
+      <button type="button" class="mv" data-p="first" aria-label="Poner la primera" title="La primera">⤒</button>
+      <button type="button" class="mv" data-p="up" aria-label="Subir una">↑</button>
+      <button type="button" class="mv" data-p="down" aria-label="Bajar una">↓</button>
+      <button type="button" class="mv" data-p="last" aria-label="Poner la última" title="La última">⤓</button></div>
     <p class="small muted" style="margin-top:14px">Creada el ${esc(fmtDateTime(t.createdAt))}</p>
     <div class="srow"><button class="btn danger" data-s="del">Eliminar</button><span class="sp"></span>
       <button class="btn" data-s="cancel">Cancelar</button><button class="btn primary" data-s="save">Guardar</button></div>`,
@@ -734,7 +779,21 @@ function openTaskSheet(id) {
       closeSheet();
       if (ch) { cur.u = stamp(); commit(); }
     };
+    const showPos = () => {
+      const cur = findTask(id); if (!cur) return;
+      const l = listFor(effGid(cur)), i = l.indexOf(cur);
+      $('#stPos', card).textContent = 'Posición ' + (i + 1) + ' de ' + l.length;
+      card.querySelectorAll('[data-p]').forEach(b => { b.disabled = (i === 0 && /first|up/.test(b.dataset.p)) || (i === l.length - 1 && /last|down/.test(b.dataset.p)); });
+    };
+    showPos();
     card.addEventListener('click', e => {
+      const pb = e.target.closest('[data-p]');
+      if (pb) {
+        const cur = findTask(id); if (!cur) return;
+        const l = listFor(effGid(cur)), i = l.indexOf(cur);
+        moveTaskTo(id, { first: 0, up: i - 1, down: i + 1, last: l.length - 1 }[pb.dataset.p]);
+        showPos(); return;
+      }
       const c = e.target.closest('[data-eg]');
       if (c) { gid = c.dataset.eg; card.querySelectorAll('[data-eg]').forEach(x => x.classList.toggle('on', x === c)); return; }
       const b = e.target.closest('[data-s]'); if (!b) return;
@@ -749,7 +808,7 @@ function openTaskSheet(id) {
 function openGroupSheet(id) {
   const g = id ? groupById(id) : null;
   let color = g ? safeColor(g.color) : PALETTE[activeGroups().length % PALETTE.length];
-  const nDone = g ? S.tasks.filter(t => !t.del && t.doneAt && t.groupId === g.id).length : 0;
+  const nDone = g ? S.tasks.filter(t => isT(t) && !t.del && t.doneAt && t.groupId === g.id).length : 0;
   openSheet(`<h3>${g ? 'Editar grupo' : 'Nuevo grupo'}</h3>
     <input id="sgName" class="inp" maxlength="30" placeholder="Nombre, por ejemplo CB" value="${g ? esc(g.name) : ''}" enterkeyhint="done">
     <p class="lbl">Color</p>
@@ -795,6 +854,241 @@ function openGroupSheet(id) {
   });
 }
 
+/* ================= Recordatorios ================= */
+/* Se guardan junto a las tareas (kind: 'rem'), así se sincronizan igual con Drive sin cambiar Apps Script. */
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const REPEATS = [['', 'No se repite'], ['d', 'Cada día'], ['w', 'Cada semana'], ['m', 'Cada mes'], ['y', 'Cada año']];
+const todayKey = () => fmtDay(Date.now());
+const keyAdd = (k, n) => { const [y, m, d] = k.split('-').map(Number); return fmtDay(new Date(y, m - 1, d + n).getTime()); };
+const dim = (y, m) => new Date(y, m, 0).getDate(); // días del mes m (1-12)
+const remsAll = () => S.tasks.filter(t => t.kind === 'rem' && !t.del);
+const remDue = () => { const k = todayKey(); return remsAll().filter(t => !t.doneAt && t.date && t.date <= k).length; };
+const remSort = (a, b) => ((a.date || '9') + (a.time || '99')).localeCompare((b.date || '9') + (b.time || '99')) || a.createdAt - b.createdAt;
+
+function remDateLabel(t) {
+  if (!t.date) return '';
+  const k = todayKey();
+  const [y, m, d] = t.date.split('-').map(Number), dt = new Date(y, m - 1, d);
+  let txt = t.date === k ? 'Hoy' : t.date === keyAdd(k, 1) ? 'Mañana' : t.date === keyAdd(k, -1) ? 'Ayer'
+    : dt.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: y !== new Date().getFullYear() ? 'numeric' : undefined });
+  if (t.time) txt += ' · ' + t.time;
+  const r = REPEATS.find(x => x[0] === (t.rep || '')); if (t.rep && r) txt += ' · ' + r[1].toLowerCase();
+  return txt;
+}
+
+function nextDate(t) {
+  let [y, m, d] = t.date.split('-').map(Number);
+  const rd = t.rd || d, k = todayKey();
+  let key = t.date;
+  do {
+    if (t.rep === 'd') { key = keyAdd(key, 1); }
+    else if (t.rep === 'w') { key = keyAdd(key, 7); }
+    else if (t.rep === 'm') { m++; if (m > 12) { m = 1; y++; } key = y + '-' + pad(m) + '-' + pad(Math.min(rd, dim(y, m))); }
+    else { y++; key = y + '-' + pad(m) + '-' + pad(Math.min(rd, dim(y, m))); }
+  } while (key < k);
+  return key;
+}
+
+function completeRem(id, row) {
+  const apply = () => {
+    const t = findTask(id); if (!t || t.doneAt) return;
+    if (t.rep && t.date) {
+      const prev = t.date; t.date = nextDate(t); t.u = stamp(); commit();
+      toast('Próximo: ' + remDateLabel(t).split(' · ')[0], 'Deshacer', () => { const x = findTask(id); if (x) { x.date = prev; x.u = stamp(); commit(); } });
+    } else {
+      t.doneAt = Date.now(); t.u = stamp(); commit();
+      toast('Hecho: «' + t.title + '»', 'Deshacer', () => { const x = findTask(id); if (x) { x.doneAt = null; x.u = stamp(); commit(); } });
+    }
+  };
+  if (navigator.vibrate) navigator.vibrate(12);
+  if (row) { row.classList.add('leaving'); setTimeout(apply, 260); } else apply();
+}
+
+function remRow(t, late) {
+  const k = todayKey(), cls = late ? 'late' : t.date === k ? 'today' : '';
+  return `<li class="task" data-id="${t.id}">
+    <button class="check" data-act="rdone" data-id="${t.id}" aria-label="Marcar como hecho">${CHECK}</button>
+    <div class="ttext" data-act="remedit" data-id="${t.id}">${esc(t.title)}${t.date ? `<span class="rmeta ${cls}">${esc(remDateLabel(t))}</span>` : ''}</div>
+  </li>`;
+}
+
+function section(key, name, color, rows, count) {
+  const col = !!UI.collapsed[key];
+  return `<section class="group${col ? ' collapsed' : ''}" style="--c:${color}">
+    <div class="ghead"><button class="gtoggle" data-act="toggle" data-id="${key}" aria-expanded="${!col}">
+      <span class="chev">▶</span><span class="gname">${esc(name)}</span><span class="count">${count}</span></button></div>
+    <ul class="tasks">${rows}</ul></section>`;
+}
+
+function renderRem() {
+  const k = todayKey(), tm = keyAdd(k, 1), wk = keyAdd(k, 7);
+  const pend = remsAll().filter(t => !t.doneAt).sort(remSort);
+  const done = remsAll().filter(t => t.doneAt).sort((a, b) => b.doneAt - a.doneAt);
+  const groups = [
+    ['r-late', 'Atrasados', 'var(--danger)', pend.filter(t => t.date && t.date < k), true],
+    ['r-today', 'Hoy', 'var(--ok)', pend.filter(t => t.date === k)],
+    ['r-tom', 'Mañana', 'var(--accent)', pend.filter(t => t.date === tm)],
+    ['r-week', 'Próximos 7 días', 'var(--accent)', pend.filter(t => t.date > tm && t.date <= wk)],
+    ['r-later', 'Más adelante', '#7c828d', pend.filter(t => t.date > wk)],
+    ['r-none', 'Sin fecha', '#7c828d', pend.filter(t => !t.date)]
+  ];
+  let html = '<div class="addrow"><button class="btn primary" data-act="remadd">+ Nuevo recordatorio</button></div>';
+  if (!pend.length) html += '<div class="hint"><span>No tienes recordatorios pendientes. Pulsa «Nuevo recordatorio» para añadir uno con fecha y hora.</span></div>';
+  groups.forEach(([key, name, color, list, late]) => {
+    if (list.length) html += section(key, name, color, list.map(t => remRow(t, late)).join(''), list.length);
+  });
+  if (done.length) {
+    if (UI.collapsed['r-done'] === undefined) UI.collapsed['r-done'] = true;
+    html += section('r-done', 'Hechos', '#7c828d', done.slice(0, 30).map(t => `<li class="hitem" style="padding:6px 12px">
+      <div class="hb"><div class="ht">${esc(t.title)}</div><div class="hm">Hecho el ${esc(fmtDateTime(t.doneAt))}</div></div>
+      <button class="mv" data-act="remrestore" data-id="${t.id}" aria-label="Recuperar" title="Recuperar">↩</button>
+      <button class="mv" data-act="remdel" data-id="${t.id}" aria-label="Borrar" title="Borrar">✕</button></li>`).join(''), done.length);
+  }
+  html += '<p class="small muted" style="text-align:center">Para que el móvil te avise aunque la app esté cerrada, abre un recordatorio y pulsa «Añadir a Google Calendar».</p>';
+  main.innerHTML = html;
+}
+
+/* Enlace para crear el evento en Google Calendar (así suena la alarma del móvil) */
+function calendarURL(title, dateKey, time, rep, details) {
+  const d = dateKey.replace(/-/g, '');
+  let dates;
+  if (time) {
+    const [hh, mm] = time.split(':').map(Number), e = new Date(2000, 0, 1, hh, mm + 30);
+    const endDay = e.getDate() === 1 ? d : keyAdd(dateKey, 1).replace(/-/g, '');
+    dates = d + 'T' + pad(hh) + pad(mm) + '00/' + endDay + 'T' + pad(e.getHours()) + pad(e.getMinutes()) + '00';
+  } else dates = d + '/' + keyAdd(dateKey, 1).replace(/-/g, '');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: title, dates });
+  if (details) q.set('details', details);
+  const fr = { d: 'DAILY', w: 'WEEKLY', m: 'MONTHLY', y: 'YEARLY' }[rep];
+  if (fr) q.set('recur', 'RRULE:FREQ=' + fr);
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+
+function openRemSheet(id) {
+  const t = id ? findTask(id) : null;
+  openSheet(`<h3>${t ? 'Editar recordatorio' : 'Nuevo recordatorio'}</h3>
+    <textarea id="rTitle" class="inp" rows="2" maxlength="500" placeholder="Por ejemplo: llamar al dentista">${t ? esc(t.title) : ''}</textarea>
+    <div class="frow2">
+      <label class="field"><span>Día</span><input id="rDate" class="inp" type="date" value="${esc(t ? t.date || '' : todayKey())}"></label>
+      <label class="field"><span>Hora (opcional)</span><input id="rTime" class="inp" type="time" value="${esc(t ? t.time || '' : '')}"></label>
+    </div>
+    <label class="field"><span>Repetir</span><select id="rRep" class="inp">${REPEATS.map(([v, l]) => `<option value="${v}"${(t ? t.rep || '' : '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <a id="rCal" class="calink" href="#" target="_blank" rel="noopener">📅 Añadir a Google Calendar (con aviso en el móvil)</a>
+    <div class="srow">${t ? '<button class="btn danger" data-s="del">Eliminar</button>' : ''}<span class="sp"></span>
+      <button class="btn" data-s="cancel">Cancelar</button><button class="btn primary" data-s="save">${t ? 'Guardar' : 'Añadir'}</button></div>`,
+  card => {
+    const ti = $('#rTitle', card), da = $('#rDate', card), tm = $('#rTime', card), rp = $('#rRep', card), cal = $('#rCal', card);
+    if (!t || HOVER) ti.focus();
+    const upd = () => {
+      cal.hidden = !da.value || !ti.value.trim();
+      if (!cal.hidden) cal.href = calendarURL(ti.value.trim(), da.value, tm.value, rp.value);
+    };
+    [ti, da, tm, rp].forEach(el => el.addEventListener('input', upd)); rp.addEventListener('change', upd); upd();
+    const save = () => {
+      const title = ti.value.trim().replace(/\s+/g, ' ');
+      if (!title) { ti.focus(); return; }
+      const rep = da.value ? rp.value : '';
+      closeSheet();
+      if (t) {
+        const cur = findTask(id); if (!cur) return;
+        if (cur.title !== title || (cur.date || '') !== da.value || (cur.time || '') !== tm.value || (cur.rep || '') !== rep) {
+          if ((cur.date || '') !== da.value) cur.rd = da.value ? Number(da.value.slice(8)) : null;
+          Object.assign(cur, { title, date: da.value, time: tm.value, rep, u: stamp() }); commit();
+        }
+      } else {
+        S.tasks.push({ id: uid(), kind: 'rem', title, date: da.value, time: tm.value, rep, rd: da.value ? Number(da.value.slice(8)) : null,
+          createdAt: Date.now(), doneAt: null, u: stamp() });
+        commit(); toast('Recordatorio añadido');
+      }
+    };
+    ti.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); } });
+    card.addEventListener('click', e => {
+      const b = e.target.closest('[data-s]'); if (!b) return;
+      if (b.dataset.s === 'cancel') closeSheet();
+      else if (b.dataset.s === 'del') { closeSheet(); deleteTask(id); }
+      else save();
+    });
+  });
+}
+
+/* ================= Cumpleaños ================= */
+const bdays = () => S.tasks.filter(t => t.kind === 'bday' && !t.del);
+function bdayNext(t) {
+  const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const at = y => new Date(y, t.month - 1, Math.min(t.day, dim(y, t.month)));
+  let y = now.getFullYear(), d = at(y);
+  if (d < t0) { y++; d = at(y); }
+  return { days: Math.round((d - t0) / 864e5), age: t.year ? y - t.year : null };
+}
+const bdayToday = () => bdays().filter(t => bdayNext(t).days === 0).length;
+
+function renderBday() {
+  const list = bdays().map(t => Object.assign({ t }, bdayNext(t))).sort((a, b) => a.days - b.days || a.t.title.localeCompare(b.t.title));
+  const row = ({ t, days, age }) => `<li class="task${days === 0 ? ' btoday' : ''}" data-id="${t.id}">
+    <div class="bdate"><b>${t.day}</b><span>${MESES[t.month - 1]}</span></div>
+    <div class="ttext" data-act="bdayedit" data-id="${t.id}">${days === 0 ? '🎂 ' : ''}${esc(t.title)}
+      <span class="rmeta${days === 0 ? ' today' : ''}">${days === 0 ? (age ? '¡Hoy cumple ' + age + '!' : '¡Hoy es su cumpleaños!')
+        : (days === 1 ? 'Mañana' : 'Dentro de ' + days + ' días') + (age ? ' · cumple ' + age : '')}</span></div>
+  </li>`;
+  let html = '<div class="addrow"><button class="btn primary" data-act="bdayadd">+ Nuevo cumpleaños</button></div>';
+  if (!list.length) html += '<div class="hint"><span>Aún no hay cumpleaños. Pulsa «Nuevo cumpleaños» para añadir el primero.</span></div>';
+  const parts = [
+    ['b-today', 'Hoy', 'var(--ok)', list.filter(x => x.days === 0)],
+    ['b-soon', 'Próximos 30 días', 'var(--accent)', list.filter(x => x.days > 0 && x.days <= 30)],
+    ['b-later', 'Más adelante', '#7c828d', list.filter(x => x.days > 30)]
+  ];
+  parts.forEach(([key, name, color, l]) => { if (l.length) html += section(key, name, color, l.map(row).join(''), l.length); });
+  main.innerHTML = html;
+}
+
+function openBdaySheet(id) {
+  const t = id ? findTask(id) : null;
+  const nd = new Date();
+  const day = t ? t.day : nd.getDate(), month = t ? t.month : nd.getMonth() + 1;
+  openSheet(`<h3>${t ? 'Editar cumpleaños' : 'Nuevo cumpleaños'}</h3>
+    <label class="field"><span>Nombre</span><input id="bName" class="inp" maxlength="80" placeholder="Por ejemplo: Rosa" value="${t ? esc(t.title) : ''}"></label>
+    <div class="frow2">
+      <label class="field"><span>Día</span><select id="bDay" class="inp">${Array.from({ length: 31 }, (_, i) => `<option${i + 1 === day ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+      <label class="field"><span>Mes</span><select id="bMonth" class="inp">${MESES_L.map((m, i) => `<option value="${i + 1}"${i + 1 === month ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
+    </div>
+    <label class="field"><span>Año de nacimiento (opcional, para saber cuántos cumple)</span><input id="bYear" class="inp" type="number" inputmode="numeric" min="1900" max="${nd.getFullYear()}" placeholder="Por ejemplo: 1985" value="${t && t.year ? t.year : ''}"></label>
+    <a id="bCal" class="calink" href="#" target="_blank" rel="noopener">📅 Añadir a Google Calendar (cada año, con aviso)</a>
+    <div class="srow">${t ? '<button class="btn danger" data-s="del">Eliminar</button>' : ''}<span class="sp"></span>
+      <button class="btn" data-s="cancel">Cancelar</button><button class="btn primary" data-s="save">${t ? 'Guardar' : 'Añadir'}</button></div>`,
+  card => {
+    const nm = $('#bName', card), dd = $('#bDay', card), mm = $('#bMonth', card), yy = $('#bYear', card), cal = $('#bCal', card);
+    if (!t || HOVER) nm.focus();
+    const upd = () => {
+      const n = nm.value.trim(); cal.hidden = !n; if (!n) return;
+      const m = Number(mm.value), y = new Date().getFullYear(), d = Math.min(Number(dd.value), dim(y, m));
+      cal.href = calendarURL('Cumpleaños de ' + n, y + '-' + pad(m) + '-' + pad(d), '', 'y');
+    };
+    [nm, dd, mm].forEach(el => { el.addEventListener('input', upd); el.addEventListener('change', upd); }); upd();
+    const save = () => {
+      const title = nm.value.trim().replace(/\s+/g, ' ');
+      if (!title) { nm.focus(); return; }
+      const m = Number(mm.value), d = Math.min(Number(dd.value), dim(2024, m));
+      let year = Number(yy.value) || null; if (year && (year < 1900 || year > nd.getFullYear())) { toast('Revisa el año'); return; }
+      closeSheet();
+      if (t) {
+        const cur = findTask(id); if (!cur) return;
+        if (cur.title !== title || cur.day !== d || cur.month !== m || (cur.year || null) !== year) { Object.assign(cur, { title, day: d, month: m, year, u: stamp() }); commit(); }
+      } else {
+        S.tasks.push({ id: uid(), kind: 'bday', title, day: d, month: m, year, createdAt: Date.now(), doneAt: null, u: stamp() });
+        commit(); toast('Cumpleaños añadido');
+      }
+    };
+    nm.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } });
+    card.addEventListener('click', e => {
+      const b = e.target.closest('[data-s]'); if (!b) return;
+      if (b.dataset.s === 'cancel') closeSheet();
+      else if (b.dataset.s === 'save') save();
+      else { closeSheet(); deleteTask(id); }
+    });
+  });
+}
+
 /* ================= Exportar / importar ================= */
 function download(name, text, mime) {
   const a = document.createElement('a');
@@ -813,7 +1107,7 @@ function exportCSV() {
   const rows = [['Estado', 'Grupo', 'Tarea', 'Creada', 'Ejecutada']];
   const gname = t => { const g = groupById(t.groupId); return g ? g.name : (t.gName || NONE.name); };
   activeGroups().concat([NONE]).forEach(g => listFor(g.id).forEach(t => rows.push(['Pendiente', gname(t), t.title, dt(t.createdAt), ''])));
-  S.tasks.filter(t => !t.del && t.doneAt).sort((a, b) => b.doneAt - a.doneAt)
+  S.tasks.filter(t => isT(t) && !t.del && t.doneAt).sort((a, b) => b.doneAt - a.doneAt)
     .forEach(t => rows.push(['Ejecutada', gname(t), t.title, dt(t.createdAt), dt(t.doneAt)]));
   download('tareas-' + stampName() + '.csv', '\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -871,6 +1165,13 @@ document.addEventListener('click', e => {
     case 'newgroup': openGroupSheet(null); break;
     case 'chip': UI.group = b.dataset.gid; saveUI(); renderChrome(); if (inputHadFocus) inp.focus(); break;
     case 'nav': go(b.dataset.view); break;
+    case 'remadd': openRemSheet(null); break;
+    case 'remedit': openRemSheet(id); break;
+    case 'rdone': { const row = b.closest('.task'); if (!row.classList.contains('leaving')) completeRem(id, row); break; }
+    case 'remrestore': { const t = findTask(id); if (t) { t.doneAt = null; t.u = stamp(); commit(); toast('Recordatorio recuperado'); } break; }
+    case 'remdel': deleteTask(id); break;
+    case 'bdayadd': openBdaySheet(null); break;
+    case 'bdayedit': openBdaySheet(id); break;
     case 'reorder': UI.reorder = !UI.reorder; saveUI(); render(true); break;
     case 'sync': clearTimeout(retryTimer); syncNow(); break;
     case 'restore': restoreTask(id); break;
